@@ -137,19 +137,66 @@
               <input class="form-control" type="text" id="config-CATALOG_BASE_URL" value="https://www.balao.info" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="config-GOOGLE_TTS_LANGUAGE">Idioma da voz neural</label>
-              <input class="form-control" type="text" id="config-GOOGLE_TTS_LANGUAGE" value="pt-BR" required>
+              <label class="form-label" for="config-GEMINI_MODEL">Modelo Gemini</label>
+              <input class="form-control" type="text" id="config-GEMINI_MODEL" value="gemini-3.5-flash">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="config-GOOGLE_TTS_VOICE">Voz Google TTS</label>
-              <input class="form-control" type="text" id="config-GOOGLE_TTS_VOICE" value="pt-BR-Neural2-C" required>
+              <label class="form-label" for="config-GEMINI_API_KEY">Chave API Gemini</label>
+              <input class="form-control" type="password" id="config-GEMINI_API_KEY" placeholder="Cole aqui sua chave do Google AI Studio">
             </div>
             <div class="form-group">
-              <label class="form-label" for="config-GOOGLE_TTS_API_KEY">Chave API Google TTS</label>
-              <input class="form-control" type="password" id="config-GOOGLE_TTS_API_KEY" placeholder="Cole aqui sua chave da API do Google Cloud TTS">
+              <label class="form-label" for="config-ELEVENLABS_API_KEY">Chave API ElevenLabs</label>
+              <input class="form-control" type="password" id="config-ELEVENLABS_API_KEY" placeholder="Cole aqui sua chave da ElevenLabs">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_VOICE_ID">Voice ID ElevenLabs</label>
+              <input class="form-control" type="text" id="config-ELEVENLABS_VOICE_ID" placeholder="Ex: JBFqnCBsd6RMkjVDRZzb">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_MODEL_ID">Modelo ElevenLabs</label>
+              <input class="form-control" type="text" id="config-ELEVENLABS_MODEL_ID" value="eleven_multilingual_v2">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_OUTPUT_FORMAT">Formato de saída</label>
+              <input class="form-control" type="text" id="config-ELEVENLABS_OUTPUT_FORMAT" value="mp3_44100_128">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_USE_SPEAKER_BOOST">Speaker Boost</label>
+              <select class="form-control" id="config-ELEVENLABS_USE_SPEAKER_BOOST">
+                <option value="true">Ativado</option>
+                <option value="false">Desativado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_STABILITY">Stability</label>
+              <input class="form-control" type="number" step="0.01" min="0" max="1" id="config-ELEVENLABS_STABILITY" value="0.38">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_SIMILARITY_BOOST">Similarity Boost</label>
+              <input class="form-control" type="number" step="0.01" min="0" max="1" id="config-ELEVENLABS_SIMILARITY_BOOST" value="0.82">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_STYLE">Style</label>
+              <input class="form-control" type="number" step="0.01" min="0" max="1" id="config-ELEVENLABS_STYLE" value="0.25">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="config-ELEVENLABS_SPEED">Velocidade da voz</label>
+              <input class="form-control" type="number" step="0.01" min="0.7" max="1.2" id="config-ELEVENLABS_SPEED" value="1.0">
             </div>
           </div>
         </div>

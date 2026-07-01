@@ -10,14 +10,14 @@ $empresa = "Balão da Informática Castelo"
 $site = "www.balao.info"
 
 $audioList = @{
-    "ura-balao-intro.wav" = "Olá! Aqui é do $empresa. A gente tem uma promoção rápida pra você."
+    "ura-balao-intro.wav" = "Olá, tudo bem? Aqui é a equipe do $empresa. Temos uma oferta rápida para você."
     
     # 5 Produtos promocionais
-    "ura-balao-motivo-ssd.wav" = "Aumente a velocidade do seu computador! SSD Kingston N V 2 de um tera, N V M e, por apenas trezentos e oitenta e nove reais à vista. Oferta do $empresa."
-    "ura-balao-motivo-memoria.wav" = "Deixe seu computador mais rápido para trabalhar e jogar! Memória RAM Corsair Vengeance, 16 giga, DDR4, por apenas duzentos e sessenta e nove reais à vista. Oferta do $empresa."
-    "ura-balao-motivo-gpu.wav" = "Quer mais desempenho em jogos? Placa de vídeo R T X 4060 Galax, 8 giga, por mil oitocentos e noventa reais à vista, ou em dez vezes sem juros. Oferta do $empresa."
-    "ura-balao-motivo-monitor.wav" = "Melhore sua experiência! Monitor Gamer L G Ultragear, 24 polegadas, I P S, 144 hertz e 1 milissegundo, por oitocentos e quarenta e nove reais. Oferta do $empresa."
-    "ura-balao-motivo-cpu.wav" = "Turbine o seu computador! Processador A M D Ryzen 5 5600, 6 núcleos e 12 threads, por setecentos e vinte e nove reais à vista. Oferta do $empresa."
+    "ura-balao-motivo-ssd.wav" = "Temos uma oferta especial para deixar seu computador mais rápido. SSD Kingston N V 2 de um tera, N V M e, por trezentos e oitenta e nove reais à vista no $empresa."
+    "ura-balao-motivo-memoria.wav" = "Temos uma oferta para melhorar o desempenho do seu computador. Memória RAM Corsair Vengeance, dezesseis giga, D D R quatro, por duzentos e sessenta e nove reais à vista no $empresa."
+    "ura-balao-motivo-gpu.wav" = "Temos uma oferta para quem busca mais desempenho em jogos. Placa de vídeo R T X 4060 Galax, oito giga, por mil oitocentos e noventa reais à vista no $empresa."
+    "ura-balao-motivo-monitor.wav" = "Temos uma oferta para renovar sua experiência no dia a dia e nos jogos. Monitor Gamer L G Ultragear, vinte e quatro polegadas, I P S, cento e quarenta e quatro hertz, por oitocentos e quarenta e nove reais."
+    "ura-balao-motivo-cpu.wav" = "Temos uma oferta para turbinar o seu computador. Processador A M D Ryzen 5 5600, com seis núcleos e doze threads, por setecentos e vinte e nove reais à vista no $empresa."
 
     # Motivos legados / fallback (mantém compatibilidade com o painel e campanhas antigas)
     "ura-balao-motivo-orcamento.wav" = "A gente está entrando em contato por uma oferta especial do $empresa. Para ver mais promoções, acesse $site."

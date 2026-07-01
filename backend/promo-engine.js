@@ -2,10 +2,14 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const { settings } = require('./database');
 
 const SITE_HOST = 'www.balao.info';
 const SITE_URL = 'https://www.balao.info';
 const COMPANY_NAME = 'Balão da Informática Castelo';
+const BRAZIL_TIMEZONE = 'America/Sao_Paulo';
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta';
+const ELEVENLABS_ENDPOINT = 'https://api.elevenlabs.io/v1';
 
 const CATEGORY_URLS = {
   ssd: `${SITE_URL}/categoria/ssd-hd-nvme`,
@@ -139,16 +143,60 @@ function cleanupTitleForSpeech(title) {
     .trim();
 }
 
-function buildProductOfferText(product) {
+function getGreetingContext(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: BRAZIL_TIMEZONE
+  }).formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value || 12);
+
+  if (hour < 12) {
+    return { key: 'manha', label: 'bom dia' };
+  }
+  if (hour < 18) {
+    return { key: 'tarde', label: 'boa tarde' };
+  }
+  return { key: 'noite', label: 'boa noite' };
+}
+
+function sanitizeSpeechScript(text = '') {
+  return text
+    .replace(/[*_#`"]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildFallbackOfferText(product, options = {}) {
   const cleanProduct = sanitizeProduct(product);
+  const companyName = options.companyName || COMPANY_NAME;
+  const siteHost = options.siteHost || SITE_HOST;
+  const greeting = options.greeting || getGreetingContext().label;
   const title = cleanupTitleForSpeech(cleanProduct.title);
   const price = formatPriceForSpeech(cleanProduct.price);
 
   if (price) {
-    return `Oferta especial do ${COMPANY_NAME}. ${title}. Hoje no site ${SITE_HOST}, por ${price} à vista.`;
+    return sanitizeSpeechScript(`${greeting}! Aqui é a equipe do ${companyName}. Temos uma oferta especial para você: ${title}, hoje no ${siteHost}, por ${price} à vista. Se quiser, a nossa equipe pode continuar o atendimento pelo WhatsApp.`);
   }
 
-  return `Oferta especial do ${COMPANY_NAME}. ${title}. Veja agora no site ${SITE_HOST}.`;
+  return sanitizeSpeechScript(`${greeting}! Aqui é a equipe do ${companyName}. Temos uma oferta especial para você: ${title}. Se quiser, veja agora no ${siteHost} ou fale com a nossa equipe pelo WhatsApp.`);
+}
+
+function buildProductOfferText(product, options = {}) {
+  return buildFallbackOfferText(product, options);
+}
+
+function resolveCatalogHost(catalogBaseUrl) {
+  if (!catalogBaseUrl) {
+    return SITE_HOST;
+  }
+
+  try {
+    return new URL(catalogBaseUrl).hostname || SITE_HOST;
+  } catch (err) {
+    return SITE_HOST;
+  }
 }
 
 function inferCategoryFromTitle(title = '') {
@@ -339,6 +387,21 @@ function getF5Paths() {
   return { pythonExe, scriptPath, modelPath, refAudioPath, ffmpegBin };
 }
 
+function getFfmpegExe() {
+  const scriptsDir = path.resolve(__dirname, '..', 'scripts');
+  const ffmpegRoot = path.join(scriptsDir, 'tools', 'ffmpeg');
+
+  if (!fs.existsSync(ffmpegRoot)) {
+    return null;
+  }
+
+  const childDir = fs.readdirSync(ffmpegRoot)
+    .map((entry) => path.join(ffmpegRoot, entry))
+    .find((entry) => fs.existsSync(entry) && fs.statSync(entry).isDirectory() && fs.existsSync(path.join(entry, 'bin', 'ffmpeg.exe')));
+
+  return childDir ? path.join(childDir, 'bin', 'ffmpeg.exe') : null;
+}
+
 function toWslPath(winPath) {
   const resolved = path.resolve(winPath);
   const drive = resolved.slice(0, 1).toLowerCase();
@@ -380,6 +443,127 @@ function synthesizeWithPowerShell(text, outputPath) {
   );
 }
 
+function convertAudioWithFfmpeg(inputPath, outputPath) {
+  const ffmpegExe = getFfmpegExe();
+  if (!ffmpegExe) {
+    return false;
+  }
+
+  const result = spawnSync(
+    ffmpegExe,
+    ['-y', '-i', inputPath, '-ac', '1', '-ar', '24000', outputPath],
+    { encoding: 'utf8', windowsHide: true }
+  );
+
+  return result.status === 0 && fs.existsSync(outputPath);
+}
+
+async function generateOfferTextWithGemini(product, ttsConfig) {
+  const apiKey = ttsConfig.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+
+  const greeting = getGreetingContext();
+  const cleanProduct = sanitizeProduct(product);
+  const companyName = ttsConfig.COMPANY_NAME || COMPANY_NAME;
+  const siteHost = resolveCatalogHost(ttsConfig.CATALOG_BASE_URL);
+  const price = cleanProduct.price ? formatPriceForSpeech(cleanProduct.price) : '';
+  const prompt = [
+    'Crie um texto curto para uma URA ativa de vendas em portugues do Brasil.',
+    `Use exatamente a saudacao "${greeting.label}" no inicio.`,
+    `Empresa: ${companyName}.`,
+    `Produto: ${cleanupTitleForSpeech(cleanProduct.title)}.`,
+    `Preco: ${price || 'nao informado'}.`,
+    `Site: ${siteHost}.`,
+    'Regras:',
+    '- retorne apenas o texto final, sem aspas e sem markdown;',
+    '- soar natural, simpatico e humano, sem parecer robótico;',
+    '- no maximo 320 caracteres;',
+    '- deixar claro que a pessoa pode falar com a equipe ou receber no WhatsApp;',
+    '- evitar siglas soletradas em excesso;',
+    '- texto pensado para voz sintetica em chamada telefonica.'
+  ].join('\n');
+
+  const model = ttsConfig.GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+  const response = await fetch(`${GEMINI_ENDPOINT}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.8,
+        topP: 0.9,
+        maxOutputTokens: 220
+      }
+    })
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Gemini falhou (${response.status}): ${body}`);
+  }
+
+  const data = await response.json();
+  const text = (data.candidates || [])
+    .flatMap((candidate) => candidate.content?.parts || [])
+    .map((part) => part.text || '')
+    .join(' ')
+    .trim();
+
+  return text ? sanitizeSpeechScript(text) : null;
+}
+
+async function synthesizeWithElevenLabs(text, outputPath, ttsConfig) {
+  const apiKey = ttsConfig.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY;
+  const voiceId = ttsConfig.ELEVENLABS_VOICE_ID || process.env.ELEVENLABS_VOICE_ID;
+  if (!apiKey || !voiceId) {
+    return null;
+  }
+
+  const modelId = ttsConfig.ELEVENLABS_MODEL_ID || process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2';
+  const outputFormat = ttsConfig.ELEVENLABS_OUTPUT_FORMAT || process.env.ELEVENLABS_OUTPUT_FORMAT || 'mp3_44100_128';
+  const tempAudioPath = outputPath.replace(/\.wav$/i, '.eleven.tmp.mp3');
+  const response = await fetch(`${ELEVENLABS_ENDPOINT}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${encodeURIComponent(outputFormat)}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'xi-api-key': apiKey
+    },
+    body: JSON.stringify({
+      text,
+      model_id: modelId,
+      language_code: 'pt',
+      voice_settings: {
+        stability: Number(ttsConfig.ELEVENLABS_STABILITY || process.env.ELEVENLABS_STABILITY || 0.38),
+        similarity_boost: Number(ttsConfig.ELEVENLABS_SIMILARITY_BOOST || process.env.ELEVENLABS_SIMILARITY_BOOST || 0.82),
+        style: Number(ttsConfig.ELEVENLABS_STYLE || process.env.ELEVENLABS_STYLE || 0.25),
+        speed: Number(ttsConfig.ELEVENLABS_SPEED || process.env.ELEVENLABS_SPEED || 1.0),
+        use_speaker_boost: String(ttsConfig.ELEVENLABS_USE_SPEAKER_BOOST || process.env.ELEVENLABS_USE_SPEAKER_BOOST || 'true') !== 'false'
+      }
+    })
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`ElevenLabs falhou (${response.status}): ${body}`);
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  fs.writeFileSync(tempAudioPath, Buffer.from(arrayBuffer));
+
+  if (!convertAudioWithFfmpeg(tempAudioPath, outputPath)) {
+    fs.rmSync(tempAudioPath, { force: true });
+    throw new Error('Falha ao converter o audio da ElevenLabs para WAV local.');
+  }
+
+  fs.rmSync(tempAudioPath, { force: true });
+  return 'elevenlabs';
+}
+
 function synthesizeWithF5(text, outputPath) {
   const f5Paths = getF5Paths();
   if (!f5Paths) return null;
@@ -412,7 +596,16 @@ function synthesizeWithF5(text, outputPath) {
   return null;
 }
 
-function synthesizeProductText(text, outputPath) {
+async function synthesizeProductText(text, outputPath, ttsConfig = {}) {
+  try {
+    const elevenResult = await synthesizeWithElevenLabs(text, outputPath, ttsConfig);
+    if (elevenResult) {
+      return elevenResult;
+    }
+  } catch (err) {
+    console.warn('ElevenLabs indisponivel. Usando fallback local:', err.message);
+  }
+
   const f5Result = synthesizeWithF5(text, outputPath);
   if (f5Result) {
     return f5Result;
@@ -464,8 +657,32 @@ function installWaveIntoAsterisk(winTempFile, baseName) {
 async function ensureProductAudioFile(product) {
   const cleanProduct = sanitizeProduct(product);
   if (!cleanProduct.title) return null;
+  const ttsConfig = await settings.getAll();
+  const greeting = getGreetingContext();
+  const companyName = ttsConfig.COMPANY_NAME || COMPANY_NAME;
+  const siteHost = resolveCatalogHost(ttsConfig.CATALOG_BASE_URL);
 
-  const hashSource = JSON.stringify(cleanProduct);
+  let offerText;
+  try {
+    offerText = await generateOfferTextWithGemini(cleanProduct, ttsConfig);
+  } catch (err) {
+    console.warn('Gemini indisponivel. Usando texto fallback:', err.message);
+  }
+
+  offerText = offerText || buildFallbackOfferText(cleanProduct, {
+    greeting: greeting.label,
+    companyName,
+    siteHost
+  });
+
+  const hashSource = JSON.stringify({
+    provider: 'gemini-elevenlabs-v1',
+    greeting: greeting.key,
+    text: offerText,
+    voice: ttsConfig.ELEVENLABS_VOICE_ID || process.env.ELEVENLABS_VOICE_ID || '',
+    model: ttsConfig.ELEVENLABS_MODEL_ID || process.env.ELEVENLABS_MODEL_ID || '',
+    product: cleanProduct
+  });
   const baseName = `ura-balao-produto-${crypto.createHash('sha1').update(hashSource).digest('hex').slice(0, 12)}`;
   const targetRoot = `/usr/share/asterisk/sounds/${baseName}.wav`;
 
@@ -480,9 +697,8 @@ async function ensureProductAudioFile(product) {
 
   fs.mkdirSync(WINDOWS_AUDIO_CACHE, { recursive: true });
   const tempWinFile = path.join(WINDOWS_AUDIO_CACHE, `${baseName}.wav`);
-  const offerText = buildProductOfferText(cleanProduct);
 
-  synthesizeProductText(offerText, tempWinFile);
+  await synthesizeProductText(offerText, tempWinFile, ttsConfig);
   installWaveIntoAsterisk(tempWinFile, baseName);
 
   return baseName;

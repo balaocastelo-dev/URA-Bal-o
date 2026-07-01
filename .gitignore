@@ -16,6 +16,7 @@ scripts/__pycache__/
 
 # Local toolchains and downloaded models
 scripts/tools/
+scripts/temp_tts/
 
 # Local environment files
 *.log

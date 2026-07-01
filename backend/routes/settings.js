@@ -16,8 +16,11 @@ router.get('/', requireAuth, async (req, res) => {
     if (allSettings.ASTERISK_AMI_PASSWORD) {
       allSettings.ASTERISK_AMI_PASSWORD = '********';
     }
-    if (allSettings.GOOGLE_TTS_API_KEY) {
-      allSettings.GOOGLE_TTS_API_KEY = '********';
+    if (allSettings.GEMINI_API_KEY) {
+      allSettings.GEMINI_API_KEY = '********';
+    }
+    if (allSettings.ELEVENLABS_API_KEY) {
+      allSettings.ELEVENLABS_API_KEY = '********';
     }
 
     // Adiciona o status de conexão AMI ativo no retorno para informação rápida
@@ -36,7 +39,7 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     for (const [key, value] of Object.entries(newSettings)) {
       // Se a senha foi enviada como mascarada (********), ignora a atualização dela
-      if ((key === 'SIP_PASSWORD' || key === 'ASTERISK_AMI_PASSWORD') && value === '********') {
+      if ((key === 'SIP_PASSWORD' || key === 'ASTERISK_AMI_PASSWORD' || key === 'GEMINI_API_KEY' || key === 'ELEVENLABS_API_KEY') && value === '********') {
         continue;
       }
       await settings.set(key, value);
