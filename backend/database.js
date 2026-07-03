@@ -78,6 +78,7 @@ db.serialize(() => {
     campaign_id INTEGER,
     client_id INTEGER,
     phone TEXT NOT NULL,
+    reason TEXT,
     status TEXT,
     digit TEXT,
     result TEXT,
@@ -89,6 +90,16 @@ db.serialize(() => {
     FOREIGN KEY(campaign_id) REFERENCES campaigns(id),
     FOREIGN KEY(client_id) REFERENCES clients(id)
   )`);
+  db.run('ALTER TABLE calls ADD COLUMN reason TEXT', (err) => {
+    if (!err) {
+      console.log('Coluna reason adicionada em calls.');
+      return;
+    }
+
+    if (!String(err.message || '').includes('duplicate column name')) {
+      console.error('Erro ao garantir a coluna reason em calls:', err);
+    }
+  });
 
   // 6. Blacklist table
   db.run(`CREATE TABLE IF NOT EXISTS blacklist (
@@ -113,7 +124,9 @@ db.serialize(() => {
     'ASTERISK_AMI_HOST', 'ASTERISK_AMI_PORT', 'ASTERISK_AMI_USER', 'ASTERISK_AMI_PASSWORD',
     'CATALOG_BASE_URL',
     'GEMINI_API_KEY', 'GEMINI_MODEL',
-    'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_MODEL_ID', 'ELEVENLABS_OUTPUT_FORMAT',
+    'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID', 'ELEVENLABS_VOICE_PRESET',
+    'ELEVENLABS_VOICE_THIAGO_ID', 'ELEVENLABS_VOICE_FERNANDO_ID', 'ELEVENLABS_VOICE_ISABELA_ID',
+    'ELEVENLABS_MODEL_ID', 'ELEVENLABS_OUTPUT_FORMAT',
     'ELEVENLABS_STABILITY', 'ELEVENLABS_SIMILARITY_BOOST', 'ELEVENLABS_STYLE', 'ELEVENLABS_SPEED',
     'ELEVENLABS_USE_SPEAKER_BOOST'
   ];

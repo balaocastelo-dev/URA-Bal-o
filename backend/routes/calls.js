@@ -1,30 +1,95 @@
 const express = require('express');
 const router = express.Router();
-const { db } = require('../database');
+const { db, settings } = require('../database');
 const { requireAuth } = require('./auth');
+const {
+  COMPANY_NAME,
+  SITE_URL,
+  decodeProductReason,
+  getReasonPreview
+} = require('../promo-engine');
+const { normalizePhone } = require('./clients');
+
+function dbAll(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => {
+      if (err) return reject(err);
+      resolve(rows || []);
+    });
+  });
+}
+
+function extractFirstName(name = '') {
+  return String(name || '').trim().split(/\s+/)[0] || 'tudo bem';
+}
+
+function onlyDigits(value = '') {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function buildWhatsappUrl(phone, text) {
+  const digits = onlyDigits(phone);
+  if (!digits) return '';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+function buildDialUrl(phone) {
+  const normalizedPhone = normalizePhone(phone) || phone;
+  return normalizedPhone ? `tel:${String(normalizedPhone).replace(/\s+/g, '')}` : '';
+}
+
+function enrichCall(call, appSettings = {}) {
+  const reasonSource = call.reason || call.client_reason || call.campaign_message || '';
+  const product = decodeProductReason(reasonSource);
+  const companyName = (appSettings.COMPANY_NAME || COMPANY_NAME || '').trim() || COMPANY_NAME;
+  const catalogUrl = (appSettings.CATALOG_BASE_URL || SITE_URL || '').trim() || SITE_URL;
+  const targetPhone = normalizePhone(call.phone) || call.phone;
+  const firstName = extractFirstName(call.client_name);
+  const offerUrl = product?.url || catalogUrl;
+  const reasonPreview = getReasonPreview(reasonSource) || '-';
+  const attendantMessage = `Olá ${firstName}, aqui é a equipe do ${companyName}. Recebemos seu pedido para falar com um atendente na ligação. Podemos continuar seu atendimento por aqui?`;
+  const linkMessage = product?.url
+    ? `Olá ${firstName}, aqui é a equipe do ${companyName}. Você pediu o link da oferta na ligação. Segue: ${product.url}`
+    : `Olá ${firstName}, aqui é a equipe do ${companyName}. Você pediu mais informações na ligação. Segue nosso catálogo: ${catalogUrl}`;
+
+  return {
+    ...call,
+    reason_preview: reasonPreview,
+    offer_title: product?.title || '',
+    offer_url: offerUrl,
+    attendant_whatsapp_url: buildWhatsappUrl(targetPhone, attendantMessage),
+    whatsapp_link_url: buildWhatsappUrl(targetPhone, linkMessage),
+    dial_url: buildDialUrl(targetPhone)
+  };
+}
 
 // GET /api/calls - Retorna o histórico de chamadas realizadas com detalhes do cliente e campanha
-router.get('/', requireAuth, (req, res) => {
-  db.all(
-    `SELECT c.*, cl.name as client_name, cp.name as campaign_name
-     FROM calls c
-     LEFT JOIN clients cl ON c.client_id = cl.id
-     LEFT JOIN campaigns cp ON c.campaign_id = cp.id
-     ORDER BY c.id DESC`,
-    [],
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: 'Erro ao buscar histórico de chamadas.' });
-      }
-      res.json(rows);
-    }
-  );
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const [rows, appSettings] = await Promise.all([
+      dbAll(
+        `SELECT c.*, cl.name as client_name, cl.reason as client_reason, cp.name as campaign_name, cp.message as campaign_message
+         FROM calls c
+         LEFT JOIN clients cl ON c.client_id = cl.id
+         LEFT JOIN campaigns cp ON c.campaign_id = cp.id
+         ORDER BY c.id DESC`
+      ),
+      settings.getAll()
+    ]);
+
+    res.json(rows.map((row) => enrichCall(row, appSettings)));
+  } catch (err) {
+    return res.status(500).json({ error: 'Erro ao buscar histórico de chamadas.' });
+  }
 });
 
 // POST /api/asterisk/dtmf-result - Callback da URA com a tecla digitada pelo cliente
 router.post('/asterisk/dtmf-result', (req, res) => {
   const { uniqueid, campaign_id, client_id, phone, digit } = req.body;
   console.log(`Callback DTMF recebido: UniqueID=${uniqueid}, Cliente=${client_id}, Digito=${digit}`);
+  // #region debug-point A:dtmf-callback
+  (()=>{const fs=require('fs'),p='c:/Users/User/Desktop/URA-Bal-o-main/.dbg/call-drop-early.env';let u='http://127.0.0.1:7777/event',s='call-drop-early';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre-fix',hypothesisId:'A',location:'backend/routes/calls.js:dtmf',msg:'[DEBUG] dtmf callback received',data:{uniqueid,campaign_id,client_id,phone,digit},ts:Date.now()})}).catch(()=>{})})();
+  // #endregion
 
   // 1. Associa o asterisk_uniqueid ao registro da chamada que foi disparada
   db.serialize(() => {
@@ -93,6 +158,9 @@ router.post('/asterisk/dtmf-result', (req, res) => {
 router.post('/asterisk/call-status', (req, res) => {
   const { uniqueid, campaign_id, client_id, phone, status, duration } = req.body;
   console.log(`Callback de status da chamada: UniqueID=${uniqueid}, Status=${status}, Duracao=${duration}s`);
+  // #region debug-point B:hangup-callback
+  (()=>{const fs=require('fs'),p='c:/Users/User/Desktop/URA-Bal-o-main/.dbg/call-drop-early.env';let u='http://127.0.0.1:7777/event',s='call-drop-early';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre-fix',hypothesisId:'B',location:'backend/routes/calls.js:call-status',msg:'[DEBUG] hangup callback received',data:{uniqueid,campaign_id,client_id,phone,status,duration},ts:Date.now()})}).catch(()=>{})})();
+  // #endregion
 
   db.serialize(() => {
     // Vincula o uniqueid se ainda não estiver vinculado

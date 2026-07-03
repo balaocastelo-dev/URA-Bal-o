@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { settings } = require('../database');
+const { settings, db } = require('../database');
 const { requireAuth } = require('./auth');
 const { diagnosePorts, testUdpPort, resolveHost, getAsteriskRegistryStatus } = require('../sip-diagnostic');
 const amiClient = require('../ami');
@@ -81,10 +81,6 @@ router.post('/test-call', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Número de telefone inválido.' });
   }
 
-  if (!amiClient.connected || !amiClient.loggedIn) {
-    return res.status(503).json({ error: 'AMI do Asterisk não está conectado ou autenticado.' });
-  }
-
   try {
     // ID fictício para campanha de teste (ex: ID 0)
     const campaignId = 0;
@@ -94,12 +90,29 @@ router.post('/test-call', requireAuth, async (req, res) => {
     const dynamicAudioFile = cleanProduct && cleanProduct.title
       ? await ensureProductAudioFile(cleanProduct)
       : null;
+    await new Promise((resolve, reject) => {
+      const stmt = `INSERT INTO calls (campaign_id, client_id, phone, reason, status, attempt, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, "DISPARANDO", ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
+      db.run(stmt, [campaignId, clientId, normalized, finalReason, 1], function onInsert(err) {
+        if (err) return reject(err);
+        resolve(this.lastID);
+      });
+    });
+    // #region debug-point C:test-call-route
+    (()=>{const fs=require('fs'),p='c:/Users/User/Desktop/URA-Bal-o-main/.dbg/call-drop-early.env';let u='http://127.0.0.1:7777/event',s='call-drop-early';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre-fix',hypothesisId:'C',location:'backend/routes/sip-diagnostic.js:test-call',msg:'[DEBUG] test-call accepted',data:{phone:normalized,hasDynamicAudio:Boolean(dynamicAudioFile),reasonPreview:String(finalReason).slice(0,80)},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     
     // Dispara originate no Asterisk
     await amiClient.originateCall(normalized, campaignId, clientId, finalReason, { dynamicAudioFile });
     
     res.json({ success: true, message: `Chamada de teste disparada com sucesso para ${normalized}.` });
   } catch (err) {
+    db.run(
+      `UPDATE calls
+       SET status = "FALHA_CONEXAO", result = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE campaign_id = 0 AND client_id = 0 AND phone = ? AND status = "DISPARANDO"`,
+      [err.message, normalized]
+    );
     res.status(500).json({ error: `Falha ao originar chamada: ${err.message}` });
   }
 });

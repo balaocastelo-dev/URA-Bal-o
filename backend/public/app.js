@@ -423,6 +423,33 @@ if (campaignForm) {
 // =========================================================================
 // PÁGINA: HISTÓRICO DE CHAMADAS / TESTE AVULSO
 // =========================================================================
+function renderCallActions(call) {
+  const actions = [];
+  const actionStyle = 'padding: 6px 10px; font-size: 12px; text-decoration: none; margin-right: 6px; margin-bottom: 6px; display: inline-block;';
+
+  if (call.digit === '2' && call.whatsapp_link_url) {
+    actions.push(`<a class="btn btn-primary" style="${actionStyle}" href="${call.whatsapp_link_url}" target="_blank" rel="noopener noreferrer">Enviar link</a>`);
+  }
+
+  if (call.digit === '2' && call.offer_url) {
+    actions.push(`<a class="btn btn-secondary" style="${actionStyle}" href="${call.offer_url}" target="_blank" rel="noopener noreferrer">Ver oferta</a>`);
+  }
+
+  if (call.digit === '1' && call.dial_url) {
+    actions.push(`<a class="btn btn-secondary" style="${actionStyle}" href="${call.dial_url}">Ligar</a>`);
+  }
+
+  if (call.digit === '1' && call.attendant_whatsapp_url) {
+    actions.push(`<a class="btn btn-primary" style="${actionStyle}" href="${call.attendant_whatsapp_url}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>`);
+  }
+
+  if (actions.length === 0) {
+    return '<span style="color: var(--text-secondary);">Sem ação</span>';
+  }
+
+  return actions.join('');
+}
+
 async function loadCalls() {
   const tableBody = document.getElementById('calls-table-body');
   if (!tableBody) return;
@@ -434,7 +461,7 @@ async function loadCalls() {
     tableBody.innerHTML = '';
     
     if (calls.length === 0) {
-      tableBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-secondary);">Nenhuma chamada registrada no histórico.</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--text-secondary);">Nenhuma chamada registrada no histórico.</td></tr>';
       return;
     }
 
@@ -463,6 +490,7 @@ async function loadCalls() {
         <td>${c.duration}s</td>
         <td>Tentativa ${c.attempt}</td>
         <td>${new Date(c.created_at).toLocaleString('pt-BR')}</td>
+        <td>${renderCallActions(c)}</td>
       `;
       tableBody.appendChild(tr);
     });

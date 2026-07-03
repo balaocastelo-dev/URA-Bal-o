@@ -143,9 +143,9 @@ class CampaignWorker {
       
       // Registra a chamada na tabela calls
       db.run(
-        `INSERT INTO calls (campaign_id, client_id, phone, status, attempt, created_at, updated_at)
-         VALUES (?, ?, ?, "DISPARANDO", ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        [campaign.id, target.client_id, target.phone, nextAttempt]
+        `INSERT INTO calls (campaign_id, client_id, phone, reason, status, attempt, created_at, updated_at)
+         VALUES (?, ?, ?, ?, "DISPARANDO", ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        [campaign.id, target.client_id, target.phone, reason, nextAttempt]
       );
 
       // Efetua a ligação via AMI
